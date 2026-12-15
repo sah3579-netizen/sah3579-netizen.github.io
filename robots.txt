@@ -26,3 +26,6 @@ User-agent: Yeti
 Allow: /
 
 Sitemap: https://sah3579-netizen.github.io/salkka-web/sitemap.xml
+
+User-agent: *
+Disallow: /eungmo/

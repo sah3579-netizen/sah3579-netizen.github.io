@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>응모 관리</title>
+<meta name="claude:search" content="경품 응모, 공모전, 설문, 체험단을 한곳에서 관리하는 작업 페이지. 찾은 이벤트를 마감 순으로 보고 응모 상태를 바꾸고, 당첨된 기프티콘과 상품의 판매 최저가와 판매 결과를 기록하며 월별 수익을 본다. 흰 바탕에 에메랄드와 연분홍 블록으로 나뉜 약 상자 같은 레이아웃의 트래커이자 경품 장부.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#04140d);--ink:light-dark(#0b0b0b,#eaf5ef);--mut:light-dark(#555,#9fb8ab);--em:#00a86b;--emd:light-dark(#00a86b,#0b5d3f);--pk:light-dark(#ffd6e0,#3a1d26);--line:light-dark(#e3e3e3,#1d3a2c);--card:light-dark(#fff,#082419)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-weight:800;line-height:1.05;margin:0}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer}:focus-visible{outline:3px solid var(--em);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--emd);color:#fff}
+.top .wrap{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px;padding-block:28px 24px;align-items:end}
+.top h1{font-size:clamp(32px,6vw,52px)}
+.top p{margin:8px 0 0;opacity:.9;max-width:46ch}
+.kpi{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;background:rgba(255,255,255,.25)}
+.kpi div{background:var(--emd);padding:12px 14px}
+.kpi b{display:block;font-size:clamp(24px,4vw,34px);font-weight:800;line-height:1.1}
+.kpi span{font-size:13px;opacity:.9}
+#sync{font-size:13px;opacity:.85;margin-top:10px}
+@media(max-width:720px){.top .wrap{grid-template-columns:minmax(0,1fr)}}
+</style>
+<header class="top"><div class="wrap">
+ <div><h1>응모 관리</h1><p>피클과 뮤즈가 찾고 응모한 경품·공모전·설문·체험단·리워드, 당첨된 경품의 판매까지. 되팔 수 없는 건 직접 써요.</p><div id="sync">불러오는 중…</div><div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" id="reload" style="background:#fff;color:#04140d;border-color:#fff">새로고침</button><button class="btn sm ghost" id="retok" style="color:#fff;border-color:#fff">토큰 바꾸기</button></div></div>
+ <div class="kpi">
+  <div><b id="k-month">–</b><span>이번 달 수익</span></div>
+  <div><b id="k-open">–</b><span>응모 중</span></div>
+  <div><b id="k-me">–</b><span>내가 할 일</span></div>
+  <div><b id="k-win">–</b><span>판매 대기 경품</span></div>
+ </div>
+</div></header>
+
+<style>
+nav{position:sticky;top:0;z-index:5;background:var(--pk);border-bottom:2px solid var(--ink)}
+nav .wrap{display:flex;gap:4px;overflow-x:auto;padding-block:6px}
+nav a{flex:none;padding:10px 14px;min-height:44px;color:var(--ink);text-decoration:none;font-weight:600;border-radius:6px}
+nav a[aria-current=page]{background:var(--ink);color:var(--bg)}
+nav .n{font-size:13px;margin-left:4px;opacity:.75}
+</style>
+<nav><div class="wrap" id="tabs">
+ <a href="#todo">오늘 할 일<span class="n" id="n-todo"></span></a>
+ <a href="#list">응모 목록<span class="n" id="n-list"></span></a>
+ <a href="#contest">공모전<span class="n" id="n-contest"></span></a>
+ <a href="#wins">당첨·판매<span class="n" id="n-wins"></span></a>
+ <a href="#money">수익</a>
+</div></nav>
+
+<style>
+main{padding-block:20px 48px}
+section[hidden]{display:none}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.bar h2{font-size:clamp(24px,4vw,32px);margin-right:auto}
+.bar select,.bar input{min-height:44px;padding:0 10px;border:1.5px solid var(--line);border-radius:6px;background:var(--card)}
+.btn{min-height:44px;padding:0 14px;border:2px solid var(--ink);background:var(--ink);color:var(--bg);border-radius:6px;font-weight:600}
+.btn.ghost{background:transparent;color:var(--ink)}
+.btn.sm{min-height:36px;padding:0 10px;font-size:14px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px}
+.card{border:1.5px solid var(--line);border-radius:8px;padding:14px;background:var(--card);display:flex;flex-direction:column;gap:8px}
+.card.hot{border-color:var(--em);border-width:2.5px}
+.card h3{margin:0;font-size:18px;line-height:1.25}
+.meta{display:flex;flex-wrap:wrap;gap:6px;font-size:13px}
+.tag{padding:2px 8px;border-radius:99px;background:var(--pk);color:var(--ink)}
+.tag.g{background:var(--em);color:#fff}
+.tag.o{background:transparent;border:1px solid var(--line)}
+.prize{font-weight:600}
+.todo{font-size:14px;color:var(--mut)}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:auto}
+.row select,.row input{min-height:40px;padding:0 8px;border:1.5px solid var(--line);border-radius:6px;background:var(--card)}
+.row input{width:8.5em}
+.card a.lk{color:var(--em);font-weight:600;font-size:14px}
+.empty{padding:28px;border:2px dashed var(--line);border-radius:8px;color:var(--mut)}
+.due{font-weight:800}.due.soon{color:#e0115f}
+.sub{font-size:14px;color:var(--mut);margin:-6px 0 14px}
+</style>
+<style>#gate{padding-block:32px 48px}#gate .card{max-width:640px}#gate ol{padding-left:1.2em;margin:0}#gate input{width:100%;min-height:44px;padding:0 10px;border:1.5px solid var(--line);border-radius:6px;background:var(--card)}</style>
+<section id="gate" class="wrap" hidden><div class="card">
+ <h3>깃허브 토큰을 한 번만 넣어 주세요</h3>
+ <p id="gmsg" class="todo">이 페이지는 깃허브 muse-hub의 eungmo 파일을 직접 읽고 써요. 피클·뮤즈가 쓰는 파일과 같아서 따로 동기화할 필요가 없어요.</p>
+ <ol class="todo"><li>github.com → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token</li><li>Repository access: Only select repositories → <b>muse-hub</b> 하나만</li><li>Permissions → Repository → <b>Contents: Read and write</b> (다른 건 손대지 않기)</li><li>만든 토큰을 아래에 붙여 넣기. 이 브라우저에만 저장되고 어디로도 보내지지 않아요(깃허브 제외).</li></ol>
+ <form id="gform" class="row" style="margin-top:8px"><input id="gtok" type="password" autocomplete="off" placeholder="github_pat_..." required aria-label="깃허브 토큰"><button class="btn">저장하고 열기</button></form>
+</div></section>
+<main class="wrap">
+
+<section id="v-todo">
+ <div class="bar"><h2>오늘 할 일</h2></div>
+ <p class="sub">개인정보를 넣어야 하는 응모, 판매 최저가가 비어 있는 경품, 피클이 물어본 것만 모았어요.</p>
+ <div id="todo"></div>
+</section>
+
+<section id="v-list" hidden>
+ <div class="bar"><h2>응모 목록</h2>
+  <input id="q" type="search" placeholder="검색" aria-label="검색">
+  <select id="fs" aria-label="상태"><option value="">모든 상태</option></select>
+  <select id="fk" aria-label="종류"><option value="">모든 종류</option></select>
+  <button class="btn ghost" id="addBtn">직접 추가</button>
+ </div>
+ <p class="sub">마감이 가까운 것, 당첨 확률이 높은 것이 위로 와요. 테두리가 진한 건 오늘·내일 마감이에요.</p>
+ <form id="addForm" class="card" hidden style="margin-bottom:14px">
+  <h3>응모 직접 추가</h3>
+  <div class="row">
+   <input name="title" placeholder="이벤트 이름" required style="flex:2 1 14em;width:auto">
+   <input name="prize" placeholder="경품" style="flex:1 1 10em;width:auto">
+   <input name="price" type="number" inputmode="numeric" placeholder="정가(원)">
+   <input name="due" type="date" aria-label="마감">
+   <select name="kind"><option>추첨</option><option>선착순</option><option>공모전</option><option>퀴즈</option><option>댓글</option><option>인증샷</option><option>설문</option><option>체험단</option><option>리워드</option></select>
+   <input name="link" type="url" placeholder="https://" style="flex:2 1 14em;width:auto">
+   <button class="btn sm">추가</button>
+  </div>
+ </form>
+ <div id="list"></div>
+</section>
+
+<section id="v-contest" hidden>
+ <div class="bar"><h2>공모전</h2></div>
+ <p class="sub">상금형은 건당 금액이 가장 커요. AI 허용 여부와 뮤즈 진행 상태를 같이 봐요.</p>
+ <div id="contest"></div>
+</section>
+
+<section id="v-wins" hidden>
+ <div class="bar"><h2>당첨·판매</h2></div>
+ <p class="sub">최저가를 넣은 경품만 피클이 판매 등록해요. 되팔 수 없는 건 '직접 사용'으로 두면 돼요.</p>
+ <div id="wins"></div>
+</section>
+
+<style>
+.money{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+.big{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:20px}
+.big div{background:var(--pk);padding:14px;border-radius:8px}
+.big b{display:block;font-size:clamp(22px,4vw,30px);font-weight:800}
+.big span{font-size:13px}
+.mrow{display:grid;grid-template-columns:5em minmax(0,1fr) 7em;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
+.mbar{height:18px;display:flex;background:var(--line);border-radius:3px;overflow:hidden}
+.mbar i{display:block;height:100%}
+.mrow b{text-align:end}
+.lg{display:flex;gap:14px;font-size:13px;margin:6px 0 10px}.lg i{display:inline-block;width:10px;height:10px;margin-right:4px;vertical-align:middle}
+@media(max-width:720px){.money{grid-template-columns:minmax(0,1fr)}.big{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+</style>
+<section id="v-money" hidden>
+ <div class="bar"><h2>수익</h2></div>
+ <div class="big">
+  <div><b id="m-sold">–</b><span>되팔아 번 돈(누적)</span></div>
+  <div><b id="m-used">–</b><span>직접 쓴 경품 가치(정가)</span></div>
+  <div><b id="m-tax">–</b><span>낸 제세공과금</span></div>
+ </div>
+ <div class="money">
+  <div><h3>월별</h3><div class="lg"><span><i style="background:var(--em)"></i>판매</span><span><i style="background:#e0115f"></i>직접 사용</span></div><div id="months"></div></div>
+  <div><h3>응모 성적</h3><div id="rate"></div></div>
+ </div>
+ <p class="sub" style="margin-top:20px">경품가액이 5만 원을 넘으면 22% 제세공과금이 붙고, 1년 기타소득이 300만 원을 넘으면 다음 해 5월 종합소득세 신고 대상이 될 수 있어요.</p>
+</section>
+
+</main>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const won=n=>(Number(n)||0).toLocaleString('ko-KR')+'원';
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const dayDiff=s=>{if(!s)return 999;const [y,m,d]=s.split('-').map(Number);if(!y)return 999;const t=new Date();t.setHours(0,0,0,0);return Math.round((new Date(y,m-1,d)-t)/864e5)};
+const link=u=>/^https:\/\//.test(u||'')?`<a class="lk" href="${esc(u)}" target="_blank" rel="noopener">이벤트 열기 ↗</a>`:'';
+const EST=['새로 찾음','응모함','사용자 제출 필요','확인 필요','건너뜀','당첨','낙첨','마감'];
+const WST=['받음','판매 등록','판매 완료','직접 사용','만료'];
+let E=[],W=[],M={},loaded=0;
+
+/* views */
+const views=['todo','list','contest','wins','money'];
+function show(){const h=location.hash.slice(1);const v=views.includes(h)?h:'todo';
+ views.forEach(x=>{$('#v-'+x).hidden=x!==v;const a=document.querySelector(`#tabs a[href="#${x}"]`);a.toggleAttribute('aria-current',x===v);if(x===v)a.setAttribute('aria-current','page')})}
+addEventListener('hashchange',show);show();
+
+EST.forEach(s=>$('#fs').insertAdjacentHTML('beforeend',`<option>${s}</option>`));
+['추첨','선착순','공모전','퀴즈','댓글','인증샷','설문','체험단','리워드'].forEach(s=>$('#fk').insertAdjacentHTML('beforeend',`<option>${s}</option>`));
+
+function score(e){const d=dayDiff(e.due);const w=Number(e.winners)||0,c=Number(String(e.competition).replace(/[^0-9]/g,''))||0;
+ const odds=w&&c?w/c:w?0.05:0.01;return (d<0?-1e6:0)-Math.min(d,60)*10+Math.min(odds*1000,300)+(e.kind==='공모전'?20:0)}
+const open=e=>['새로 찾음','응모함','사용자 제출 필요','확인 필요'].includes(e.status)&&dayDiff(e.due)>=0;
+
+function eCard(e){const d=dayDiff(e.due),hot=d>=0&&d<=1&&!['응모함','건너뜀','당첨','낙첨','마감'].includes(e.status);
+ return `<article class="card${hot?' hot':''}" data-id="${esc(e.id)}" data-c="e">
+ <div class="meta"><span class="tag o">${esc(e.kind||'추첨')}</span>${e.resale?`<span class="tag ${e.resale==='가능'?'g':''}">되팔기 ${esc(e.resale)}</span>`:''}${e.over50==='예'?'<span class="tag">5만 초과 · 세금 22%</span>':''}${e.kind==='공모전'&&e.ai?`<span class="tag o">AI ${esc(e.ai)}</span>`:''}</div>
+ <h3>${esc(e.title)}</h3>
+ <div class="prize">${esc(e.prize)}${e.price?' · '+won(e.price):''}${e.winners?' · '+esc(e.winners)+'명':''}</div>
+ <div class="meta"><span class="due${d>=0&&d<=2?' soon':''}">${e.due?'마감 '+esc(e.due.slice(5))+(d>=0?` (D-${d})`:' (지남)'):'마감 모름'}</span>${e.competition?`<span>참여 ${esc(e.competition)}</span>`:''}${e.host?`<span>${esc(e.host)}</span>`:''}${e.owner?`<span class="tag o">담당 ${esc(e.owner)}</span>`:''}</div>
+ ${e.todo?`<div class="todo">${esc(e.todo)}</div>`:''}${e.memo?`<div class="todo">메모: ${esc(e.memo)}</div>`:''}
+ <div class="row"><select data-f="status" aria-label="상태">${EST.map(s=>`<option${s===e.status?' selected':''}>${s}</option>`).join('')}</select>${link(e.link)}</div></article>`}
+
+function wCard(w){const d=dayDiff(w.expiry),need=!w.minPrice&&w.resale!=='불가(직접 사용)'&&['받음','판매 등록'].includes(w.status||'받음');
+ return `<article class="card${need&&d<=14?' hot':''}" data-id="${esc(w.id)}" data-c="w">
+ <div class="meta"><span class="tag o">${esc(w.form||'기프티콘')}</span>${w.resale?`<span class="tag ${w.resale==='가능'?'g':''}">되팔기 ${esc(w.resale)}</span>`:''}${w.tax?`<span class="tag">제세공과금 ${esc(w.tax)}</span>`:''}</div>
+ <h3>${esc(w.prize)}</h3>
+ <div class="prize">${w.price?'정가 '+won(w.price):''}${w.expiry?` · 유효 ${esc(w.expiry)}${d>=0?` (D-${d})`:' (지남)'}`:''}</div>
+ ${w.quote?`<div class="todo">시세: ${esc(w.quote)}</div>`:''}
+ ${w.salePrice?`<div class="prize" style="color:var(--em)">${won(w.salePrice)} 판매${w.soldAt?' · '+esc(w.soldAt):''}</div>`:''}
+ <div class="row"><label style="font-size:14px">최저가 <input type="number" inputmode="numeric" data-f="minPrice" value="${esc(w.minPrice)}" placeholder="원"></label>
+ <select data-f="status" aria-label="상태">${WST.map(s=>`<option${s===(w.status||'받음')?' selected':''}>${s}</option>`).join('')}</select>
+ <label style="font-size:14px">판매가 <input type="number" inputmode="numeric" data-f="salePrice" value="${esc(w.salePrice)}" placeholder="원"></label></div></article>`}
+
+const grid=(arr,f,empty)=>arr.length?`<div class="cards">${arr.map(f).join('')}</div>`:`<div class="empty">${empty}</div>`;
+
+function render(){
+ const q=$('#q').value.trim(),fs=$('#fs').value,fk=$('#fk').value;
+ const list=E.filter(e=>(!fs||e.status===fs)&&(!fk||e.kind===fk)&&(!q||[e.title,e.prize,e.host,e.memo].join(' ').includes(q)))
+  .sort((a,b)=>(open(b)-open(a))||score(b)-score(a));
+ $('#list').innerHTML=grid(list,eCard,E.length?'조건에 맞는 응모가 없어요.':'아직 응모가 없어요. 피클이 매일 아침 찾은 응모를 깃허브 muse-hub eungmo/응모목록.md에 올리면, 바로 여기에 보여요. 직접 추가해도 돼요.');
+ const C=E.filter(e=>e.kind==='공모전').sort((a,b)=>dayDiff(a.due)-dayDiff(b.due));
+ $('#contest').innerHTML=grid(C,eCard,'아직 공모전이 없어요. 피클이 찾으면 뮤즈에게 출품물을 부탁하고 여기에 보여요.');
+ const mine=E.filter(e=>open(e)&&['사용자 제출 필요','확인 필요'].includes(e.status)).sort((a,b)=>dayDiff(a.due)-dayDiff(b.due));
+ const wNeed=W.filter(w=>!w.minPrice&&w.resale!=='불가(직접 사용)'&&['받음','판매 등록',undefined,''].includes(w.status));
+ const ask=(M.ask||[]);
+ $('#todo').innerHTML=(mine.length||wNeed.length||ask.length)?
+  (mine.length?`<h3>직접 제출할 응모 ${mine.length}개</h3>`+grid(mine,eCard,''):'')+
+  (wNeed.length?`<h3 style="margin-top:20px">판매 최저가 정하기 ${wNeed.length}개</h3>`+grid(wNeed,wCard,''):'')+
+  (ask.length?`<h3 style="margin-top:20px">피클·뮤즈가 남긴 말</h3><div class="cards">${ask.map(a=>`<article class="card"><div class="meta"><span class="tag o">${esc(a.from)}</span><span>${esc(a.at)}</span></div><div>${esc(a.text)}</div></article>`).join('')}</div>`:''):
+  `<div class="empty">${loaded?'지금은 할 일이 없어요. 피클이 응모를 계속 챙기고 있어요.':'불러오는 중이에요.'}</div>`;
+ const WS=[...W].sort((a,b)=>WST.indexOf(a.status||'받음')-WST.indexOf(b.status||'받음')||dayDiff(a.expiry)-dayDiff(b.expiry));
+ $('#wins').innerHTML=grid(WS,wCard,'아직 당첨된 경품이 없어요. 당첨되면 피클이 기록하고 시세를 조사해 둬요.');
+ /* numbers */
+ const ym=today().slice(0,7);
+ const sold=W.filter(w=>w.status==='판매 완료'),used=W.filter(w=>w.status==='직접 사용');
+ const tax=W.reduce((s,w)=>s+(Number(String(w.tax||'').replace(/[^0-9]/g,''))||0),0);
+ const mon=sold.filter(w=>(w.soldAt||'').startsWith(ym)).reduce((s,w)=>s+(+w.salePrice||0),0);
+ $('#k-month').textContent=won(mon);$('#k-open').textContent=E.filter(e=>open(e)&&e.status==='응모함').length;
+ $('#k-me').textContent=mine.length+wNeed.length;$('#k-win').textContent=W.filter(w=>['받음','판매 등록',undefined,''].includes(w.status)&&w.resale!=='불가(직접 사용)').length;
+ $('#n-todo').textContent=(mine.length+wNeed.length+ask.length)||'';$('#n-list').textContent=E.filter(open).length||'';$('#n-contest').textContent=C.filter(open).length||'';$('#n-wins').textContent=W.length||'';
+ $('#m-sold').textContent=won(sold.reduce((s,w)=>s+(+w.salePrice||0),0));$('#m-used').textContent=won(used.reduce((s,w)=>s+(+w.price||0),0));$('#m-tax').textContent=won(tax);
+ const by={};sold.forEach(w=>{const k=(w.soldAt||w.date||'').slice(0,7);if(k)(by[k]??={s:0,u:0}).s+=+w.salePrice||0});used.forEach(w=>{const k=(w.date||'').slice(0,7);if(k)(by[k]??={s:0,u:0}).u+=+w.price||0});
+ const ks=Object.keys(by).sort().reverse().slice(0,12),mx=Math.max(1,...ks.map(k=>by[k].s+by[k].u));
+ $('#months').innerHTML=ks.length?ks.map(k=>`<div class="mrow"><span>${esc(k.slice(2).replace('-','.'))}</span><div class="mbar"><i style="width:${by[k].s/mx*100}%;background:var(--em)"></i><i style="width:${by[k].u/mx*100}%;background:#e0115f"></i></div><b>${won(by[k].s+by[k].u)}</b></div>`).join(''):'<div class="empty">판매나 직접 사용 기록이 생기면 월별로 보여요.</div>';
+ const done=E.filter(e=>['당첨','낙첨'].includes(e.status)),won_=done.filter(e=>e.status==='당첨').length,applied=E.filter(e=>['응모함','당첨','낙첨'].includes(e.status)).length;
+ const R=[['응모한 것',applied],['발표 난 것',done.length],['당첨',won_],['당첨률',done.length?Math.round(won_/done.length*100)+'%':'–']];
+ $('#rate').innerHTML=R.map(r=>`<div class="mrow" style="grid-template-columns:minmax(0,1fr) 7em"><span>${r[0]}</span><b>${esc(r[1])}</b></div>`).join('');
+}
+['#q','#fs','#fk'].forEach(s=>$(s).addEventListener('input',render));
+$('#addBtn').addEventListener('click',()=>{$('#addForm').hidden=!$('#addForm').hidden});
+
+/* github */
+const OWNER='sah3579-netizen',REPO='muse-hub';
+const F={events:['eungmo/응모목록.md',['id','found','kind','title','host','prize','price','winners','due','announce','competition','resale','over50','ai','todo','link','owner','status','memo']],
+ wins:['eungmo/당첨.md',['id','date','prize','price','form','expiry','tax','resale','minPrice','quote','status','salePrice','soldWhere','soldAt','memo']]};
+const NUMF=new Set(['price','winners','minPrice','salePrice']);
+let tok='';try{tok=localStorage.getItem('eungmo_gh')||''}catch(e){}
+const enc=p=>p.split('/').map(encodeURIComponent).join('/');
+const H=()=>({Authorization:'Bearer '+tok,Accept:'application/vnd.github+json'});
+const b64d=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\n/g,'')),c=>c.charCodeAt(0)));
+const b64e=t=>{const b=new TextEncoder().encode(t);let s='';for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode(...b.subarray(i,i+8192));return btoa(s)};
+async function getF(p){const r=await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${enc(p)}?t=${Date.now()}`,{headers:H(),cache:'no-store'});
+ if(!r.ok)throw new Error(r.status);const j=await r.json();return {text:b64d(j.content),sha:j.sha}}
+async function putF(p,text,sha,msg){const r=await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${enc(p)}`,{method:'PUT',headers:H(),body:JSON.stringify({message:msg,content:b64e(text),sha})});if(!r.ok)throw new Error(r.status)}
+const cl=l=>l.trim().replace(/^\||\|$/g,'').split('|').map(c=>c.trim());
+function parse(text,keys){const L=text.split('\n'),rows=[];let h=0;L.forEach((l,i)=>{if(l.startsWith('|---')){h=1;return}if(h&&l.startsWith('|')){const c=cl(l),o={_i:i};keys.forEach((k,j)=>{let v=c[j]??'';if(NUMF.has(k)){const n=v.replace(/[^0-9]/g,'');v=n?Number(n):''}o[k]=v});if(o.id)rows.push(o)}});return {L,rows}}
+const cellv=v=>String(v??'').replace(/\|/g,'/').replace(/\n/g,' ').trim();
+const line=(keys,o)=>'| '+keys.map(k=>cellv(o[k])).join(' | ')+' |';
+async function load(){if(!tok)return gate(true);
+ try{const [a,b,m]=await Promise.all([getF(F.events[0]),getF(F.wins[0]),getF('우편함.md')]);
+  E=parse(a.text,F.events[1]).rows;W=parse(b.text,F.wins[1]).rows;
+  M.ask=m.text.split('\n').filter(l=>l.startsWith('|')&&!l.startsWith('|---')).map(cl).filter(c=>c.length>=7&&c[1]==='eungmo'&&c[6]==='대기'&&/사용자/.test(c[3])).slice(-10).map(c=>({at:c[0],from:c[2],text:c[4].slice(0,400)}));
+  const d=new Date();M.lastSync=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');loaded=1;gate(false);render();syncLine()}
+ catch(e){if(e.message==='401'||e.message==='404'){gate(true,'토큰으로 muse-hub를 읽지 못했어요('+e.message+'). 권한(Contents 읽기·쓰기)과 저장소 선택을 확인해 주세요.')}else flash('불러오지 못했어요('+e.message+'). 잠시 뒤 새로고침해 주세요.')}}
+async function edit(col,id,patch,isNew){const [p,keys]=F[col];
+ for(let t=0;t<2;t++){try{const f=await getF(p),{L,rows}=parse(f.text,keys);let msg;
+   if(isNew){while(L.length&&L[L.length-1]==='')L.pop();L.push(line(keys,patch));L.push('');msg=`eungmo: 페이지에서 ${id} 추가`}
+   else{const r=rows.find(x=>x.id===id);if(!r)throw new Error('없는 줄');Object.assign(r,patch);L[r._i]=line(keys,r);msg=`eungmo: 페이지에서 ${id} ${Object.keys(patch).join('·')} 변경`}
+   await putF(p,L.join('\n'),f.sha,msg);return}catch(e){if(t||!/409|422/.test(e.message))throw e}}}
+
+/* edits */
+document.addEventListener('change',async ev=>{const el=ev.target,c=el.closest('.card[data-c]');if(!c||!el.dataset.f)return;
+ const col=c.dataset.c==='e'?'events':'wins',id=c.dataset.id;let v=el.value;if(el.type==='number')v=v===''?'':Number(v);
+ const p={[el.dataset.f]:v};if(col==='wins'&&el.dataset.f==='status'&&v==='판매 완료')p.soldAt=today();
+ flash('저장 중…');try{await edit(col,id,p);flash('깃허브에 저장했어요. 피클·뮤즈도 바로 봐요.');load()}catch(e){flash('저장하지 못했어요('+e.message+'). 새로고침 뒤 다시 해 주세요.')}});
+$('#addForm').addEventListener('submit',async ev=>{ev.preventDefault();
+ const f=Object.fromEntries(new FormData(ev.target));const id='P'+today().slice(5).replace('-','')+'-'+String(Date.now()).slice(-4);
+ try{await edit('events',id,{id,found:today(),kind:f.kind,title:f.title,prize:f.prize,price:f.price,due:f.due,link:f.link,owner:'',status:'새로 찾음'},true);ev.target.reset();ev.target.hidden=true;flash('추가했어요. 담당이 비어 있어 피클·뮤즈가 가져가요.');load()}catch(e){flash('추가하지 못했어요('+e.message+').')}});
+let ft;function flash(t){$('#sync').textContent=t;clearTimeout(ft);ft=setTimeout(syncLine,5000)}
+function syncLine(){$('#sync').textContent=loaded?`깃허브에서 ${M.lastSync}에 불러옴 · 응모 ${E.length} · 당첨 ${W.length}`:'불러오는 중…'}
+function gate(on,msg){$('#gate').hidden=!on;$('main').hidden=on;document.querySelector('nav').hidden=on;if(msg)$('#gmsg').textContent=msg}
+$('#gform').addEventListener('submit',ev=>{ev.preventDefault();tok=$('#gtok').value.trim();try{localStorage.setItem('eungmo_gh',tok)}catch(e){}$('#gtok').value='';load()});
+$('#reload').addEventListener('click',load);
+$('#retok').addEventListener('click',()=>{try{localStorage.removeItem('eungmo_gh')}catch(e){}tok='';gate(true)});
+setInterval(()=>{if(document.visibilityState==='visible'&&tok)load()},180000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&tok)load()});
+render();load();
+}
+</script>
+</body>
+</html>
