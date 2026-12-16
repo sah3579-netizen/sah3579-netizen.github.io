@@ -84,6 +84,10 @@ section[hidden]{display:none}
 .tag.o{background:transparent;border:1px solid var(--line)}
 .prize{font-weight:600}
 .todo{font-size:14px;color:var(--mut)}
+.phrase{border:1.5px dashed var(--em);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;background:linear-gradient(0deg,rgba(0,168,107,.06),rgba(0,168,107,.06)),var(--card)}
+.phrase .ptext{font-size:15px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.phrase .pbtns{display:flex;flex-wrap:wrap;gap:6px}
+.btn.copied{background:var(--em);border-color:var(--em);color:#fff}
 .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:auto}
 .row select,.row input{min-height:40px;padding:0 8px;border:1.5px solid var(--line);border-radius:6px;background:var(--card)}
 .row input{width:8.5em}
@@ -223,13 +227,18 @@ const ease=e=>{const s=effort(e);return s<=1?['🟢 간단','지금 몇 분이�
 const easeRank=e=>{const s=effort(e);return s<=1?0:s<=5?1:2};
 const rank=(a,b)=>(isPaid(b)-isPaid(a))||(dayDiff(a.due)-dayDiff(b.due))||(easeRank(a)-easeRank(b))||(effort(a)-effort(b));
 
+const phraseRe=/(?:댓글|응원|복사용)?\s*문구\s*:\s*([^\n|]+)$/;
+const phraseOf=m=>{const mt=String(m||'').match(phraseRe);return mt?mt[1].trim():''};
+const memoOf=m=>String(m||'').replace(phraseRe,'').replace('[확정 지급]','').replace(/\s*\/\s*$/,'').trim();
+const copyText=async t=>{try{await navigator.clipboard.writeText(t);return true}catch(e){try{const ta=document.createElement('textarea');ta.value=t;ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();const ok=document.execCommand('copy');ta.remove();return ok}catch(_){return false}}};
 function eCard(e){const d=dayDiff(e.due),hot=d>=0&&d<=1&&!['응모함','건너뜀','당첨','낙첨','마감'].includes(e.status);
  return `<article class="card${hot?' hot':''}" data-id="${esc(e.id)}" data-c="e">
  <div class="meta">${isPaid(e)?'<span class="tag paid">💰 확정 수익</span>':''}<span class="tag o">${esc(e.kind||'추첨')}</span>${e.resale?`<span class="tag ${e.resale==='가능'?'g':''}">되팔기 ${esc(e.resale)}</span>`:''}${e.over50==='예'?'<span class="tag">5만 초과 · 세금 22%</span>':''}${e.kind==='공모전'&&e.ai?`<span class="tag o">AI ${esc(e.ai)}</span>`:''}</div>
  <h3>${esc(e.title)}</h3>
  <div class="prize">${esc(e.prize)}${e.price?' · '+won(e.price):''}${e.winners?' · '+esc(e.winners)+'명':''}</div>
  <div class="meta"><span class="due${d>=0&&d<=2?' soon':''}">${e.due?'마감 '+esc(e.due.slice(5))+(d>=0?` (D-${d})`:' (지남)'):'마감 모름'}</span>${e.competition?`<span>참여 ${esc(e.competition)}</span>`:''}${e.host?`<span>${esc(e.host)}</span>`:''}${e.owner?`<span class="tag o">담당 ${esc(e.owner)}</span>`:''}${open(e)?`<span class="tag o" title="${esc(ease(e)[1])}">${esc(ease(e)[0])}</span>`:''}</div>
- ${e.todo?`<div class="todo">${esc(e.todo)}</div>`:''}${e.memo?`<div class="todo">메모: ${esc(String(e.memo).replace('[확정 지급]','').trim())}</div>`:''}
+ ${e.todo?`<div class="todo">${esc(e.todo)}</div>`:''}${memoOf(e.memo)?`<div class="todo">메모: ${esc(memoOf(e.memo))}</div>`:''}
+ ${phraseOf(e.memo)?`<div class="phrase"><div class="ptext">${esc(phraseOf(e.memo))}</div><div class="pbtns"><button type="button" class="btn sm" data-copy="${esc(phraseOf(e.memo))}">📋 문구 복사</button><button type="button" class="btn sm ghost" data-copy="hit_ai_dev.app">📋 인스타 ID 복사</button></div></div>`:''}
  <div class="row"><select data-f="status" aria-label="상태">${EST.map(s=>`<option${s===e.status?' selected':''}>${s}</option>`).join('')}</select>${link(e.link)}</div></article>`}
 
 function wCard(w){const d=dayDiff(w.expiry),need=!w.minPrice&&w.resale!=='불가(직접 사용)'&&['받음','판매 등록'].includes(w.status||'받음');
@@ -316,6 +325,7 @@ async function edit(col,id,patch,isNew){const [p,keys]=F[col];
    await putF(p,L.join('\n'),f.sha,msg);return}catch(e){if(t||!/409|422/.test(e.message))throw e}}}
 
 /* edits */
+document.addEventListener('click',async ev=>{const b=ev.target.closest('button[data-copy]');if(!b)return;const ok=await copyText(b.dataset.copy);const t=b.textContent;b.textContent=ok?'복사했어요 ✓':t;b.classList.toggle('copied',ok);if(ok)setTimeout(()=>{b.textContent=t;b.classList.remove('copied')},1500)});
 document.addEventListener('change',async ev=>{const el=ev.target,c=el.closest('.card[data-c]');if(!c||!el.dataset.f)return;
  const col=c.dataset.c==='e'?'events':'wins',id=c.dataset.id;let v=el.value;if(el.type==='number')v=v===''?'':Number(v);
  const p={[el.dataset.f]:v};if(col==='wins'&&el.dataset.f==='status'&&v==='판매 완료')p.soldAt=today();
