@@ -68,6 +68,7 @@ section[hidden]{display:none}
 .bar select,.bar input{min-height:44px;padding:0 10px;border:1.5px solid var(--line);border-radius:6px;background:var(--card)}
 .btn{min-height:44px;padding:0 14px;border:2px solid var(--ink);background:var(--ink);color:var(--bg);border-radius:6px;font-weight:600}
 .btn.ghost{background:transparent;color:var(--ink)}
+.btn[aria-pressed=true]{background:var(--em);color:#fff;border-color:var(--em)}
 .btn.sm{min-height:36px;padding:0 10px;font-size:14px}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px}
 .card{border:1.5px solid var(--line);border-radius:8px;padding:14px;background:var(--card);display:flex;flex-direction:column;gap:8px}
@@ -76,6 +77,10 @@ section[hidden]{display:none}
 .meta{display:flex;flex-wrap:wrap;gap:6px;font-size:13px}
 .tag{padding:2px 8px;border-radius:99px;background:var(--pk);color:var(--ink)}
 .tag.g{background:var(--em);color:#fff}
+.tag.paid{background:#f5c518;color:#3b2c00;font-weight:700}
+.paidbox{border:2.5px solid #f5c518;border-radius:10px;padding:14px;margin-bottom:20px;background:linear-gradient(0deg,rgba(245,197,24,.10),rgba(245,197,24,.10)),var(--card)}
+.paidbox h3{font-size:20px;margin:0}
+.paidbox .sub{margin:4px 0 12px}
 .tag.o{background:transparent;border:1px solid var(--line)}
 .prize{font-weight:600}
 .todo{font-size:14px;color:var(--mut)}
@@ -98,7 +103,8 @@ section[hidden]{display:none}
 
 <section id="v-todo">
  <div class="bar"><h2>오늘 할 일</h2></div>
- <p class="sub">개인정보를 넣어야 하는 응모, 판매 최저가가 비어 있는 경품, 피클이 물어본 것만 모았어요.</p>
+ <p class="sub">개인정보를 넣어야 하는 응모, 판매 최저가가 비어 있는 경품, 피클이 물어본 것만 모았어요. <b>확정 수익 → 하기 쉬운 순 → 마감 급한 순</b>으로 놓여요.</p>
+ <div id="paidBox"></div>
  <div id="todo"></div>
 </section>
 
@@ -107,9 +113,10 @@ section[hidden]{display:none}
   <input id="q" type="search" placeholder="검색" aria-label="검색">
   <select id="fs" aria-label="상태"><option value="">모든 상태</option></select>
   <select id="fk" aria-label="종류"><option value="">모든 종류</option></select>
+  <button class="btn ghost sm" id="fpaid" aria-pressed="false">💰 확정 수익만</button>
   <button class="btn ghost" id="addBtn">직접 추가</button>
  </div>
- <p class="sub">마감이 가까운 것, 당첨 확률이 높은 것이 위로 와요. 테두리가 진한 건 오늘·내일 마감이에요.</p>
+ <p class="sub"><b>💡 확정 수익이 맨 위</b>, 그다음 하기 쉬운 순, 마감 급한 순으로 와요. 테두리가 진한 건 오늘·내일 마감이에요.</p>
  <form id="addForm" class="card" hidden style="margin-bottom:14px">
   <h3>응모 직접 추가</h3>
   <div class="row">
@@ -191,13 +198,34 @@ function score(e){const d=dayDiff(e.due);const w=Number(e.winners)||0,c=Number(S
  const odds=w&&c?w/c:w?0.05:0.01;return (d<0?-1e6:0)-Math.min(d,60)*10+Math.min(odds*1000,300)+(e.kind==='공모전'?20:0)}
 const open=e=>['새로 찾음','응모함','사용자 제출 필요','확인 필요'].includes(e.status)&&dayDiff(e.due)>=0;
 
+/* 확정 수익(메모 앞 [확정 지급]) → 하기 쉬운 순 → 마감 급한 순 (사용자 지시 12/16) */
+const isPaid=e=>/\[확정 지급\]/.test(e.memo||'')&&e.status!=='건너뜀';
+const paidOpen=e=>isPaid(e)&&open(e);
+function effort(e){const a=(e.todo||'').trim(),m=(e.memo||''),all=a+' '+m;
+ let s=Math.max(0,a.split(/[+·,]/).filter(x=>x.trim()).length-1)*3;
+ const has=re=>re.test(a),any=re=>re.test(all);
+ s+=has(/캡처|인증샷|스크린샷|촬영/)?7:(any(/캡처|촬영/)?3:0);
+ s+=has(/본인인증|신분증|공동인증|인증서/)?6:(any(/본인인증|신분증/)?3:0);
+ s+=any(/계좌/)?6:0;
+ s+=has(/로그인/)?3:(any(/로그인/)?2:0);
+ s+=has(/신규\s*가입|회원가입|가입/)?4:(any(/가입/)?2:0);
+ s+=has(/팔로우|좋아요|구독/)?3:0;
+ s+=has(/댓글/)?2:0;
+ s+=has(/앱/)?1:0;
+ s+=has(/주소|휴대전화|연락처|생년월일|개인정보/)?1:0;
+ if(has(/버튼|1회|출석|한\s*번/))s-=3;
+ if(has(/투표|선택|퀴즈|정답|낱말|OX/))s-=2;
+ return Math.max(0,s)}
+const ease=e=>{const s=effort(e);return s<=1?['🟢 간단','지금 몇 분이면 돼요']:s<=5?['🟡 보통','한두 단계 더 있어요']:['🔴 번거로움','인증·캡처가 여러 단계']};
+const rank=(a,b)=>(isPaid(b)-isPaid(a))||(effort(a)-effort(b))||(dayDiff(a.due)-dayDiff(b.due));
+
 function eCard(e){const d=dayDiff(e.due),hot=d>=0&&d<=1&&!['응모함','건너뜀','당첨','낙첨','마감'].includes(e.status);
  return `<article class="card${hot?' hot':''}" data-id="${esc(e.id)}" data-c="e">
- <div class="meta"><span class="tag o">${esc(e.kind||'추첨')}</span>${e.resale?`<span class="tag ${e.resale==='가능'?'g':''}">되팔기 ${esc(e.resale)}</span>`:''}${e.over50==='예'?'<span class="tag">5만 초과 · 세금 22%</span>':''}${e.kind==='공모전'&&e.ai?`<span class="tag o">AI ${esc(e.ai)}</span>`:''}</div>
+ <div class="meta">${isPaid(e)?'<span class="tag paid">💰 확정 수익</span>':''}<span class="tag o">${esc(e.kind||'추첨')}</span>${e.resale?`<span class="tag ${e.resale==='가능'?'g':''}">되팔기 ${esc(e.resale)}</span>`:''}${e.over50==='예'?'<span class="tag">5만 초과 · 세금 22%</span>':''}${e.kind==='공모전'&&e.ai?`<span class="tag o">AI ${esc(e.ai)}</span>`:''}</div>
  <h3>${esc(e.title)}</h3>
  <div class="prize">${esc(e.prize)}${e.price?' · '+won(e.price):''}${e.winners?' · '+esc(e.winners)+'명':''}</div>
- <div class="meta"><span class="due${d>=0&&d<=2?' soon':''}">${e.due?'마감 '+esc(e.due.slice(5))+(d>=0?` (D-${d})`:' (지남)'):'마감 모름'}</span>${e.competition?`<span>참여 ${esc(e.competition)}</span>`:''}${e.host?`<span>${esc(e.host)}</span>`:''}${e.owner?`<span class="tag o">담당 ${esc(e.owner)}</span>`:''}</div>
- ${e.todo?`<div class="todo">${esc(e.todo)}</div>`:''}${e.memo?`<div class="todo">메모: ${esc(e.memo)}</div>`:''}
+ <div class="meta"><span class="due${d>=0&&d<=2?' soon':''}">${e.due?'마감 '+esc(e.due.slice(5))+(d>=0?` (D-${d})`:' (지남)'):'마감 모름'}</span>${e.competition?`<span>참여 ${esc(e.competition)}</span>`:''}${e.host?`<span>${esc(e.host)}</span>`:''}${e.owner?`<span class="tag o">담당 ${esc(e.owner)}</span>`:''}${open(e)?`<span class="tag o" title="${esc(ease(e)[1])}">${esc(ease(e)[0])}</span>`:''}</div>
+ ${e.todo?`<div class="todo">${esc(e.todo)}</div>`:''}${e.memo?`<div class="todo">메모: ${esc(String(e.memo).replace('[확정 지급]','').trim())}</div>`:''}
  <div class="row"><select data-f="status" aria-label="상태">${EST.map(s=>`<option${s===e.status?' selected':''}>${s}</option>`).join('')}</select>${link(e.link)}</div></article>`}
 
 function wCard(w){const d=dayDiff(w.expiry),need=!w.minPrice&&w.resale!=='불가(직접 사용)'&&['받음','판매 등록'].includes(w.status||'받음');
@@ -214,16 +242,20 @@ function wCard(w){const d=dayDiff(w.expiry),need=!w.minPrice&&w.resale!=='불가
 const grid=(arr,f,empty)=>arr.length?`<div class="cards">${arr.map(f).join('')}</div>`:`<div class="empty">${empty}</div>`;
 
 function render(){
- const q=$('#q').value.trim(),fs=$('#fs').value,fk=$('#fk').value;
- const list=E.filter(e=>(!fs||e.status===fs)&&(!fk||e.kind===fk)&&(!q||[e.title,e.prize,e.host,e.memo].join(' ').includes(q)))
-  .sort((a,b)=>(open(b)-open(a))||score(b)-score(a));
+ const q=$('#q').value.trim(),fs=$('#fs').value,fk=$('#fk').value,paidOnly=$('#fpaid').getAttribute('aria-pressed')==='true';
+ const list=E.filter(e=>(!fs||e.status===fs)&&(!fk||e.kind===fk)&&(!paidOnly||isPaid(e))&&(!q||[e.title,e.prize,e.host,e.memo].join(' ').includes(q)))
+  .sort((a,b)=>(open(b)-open(a))||rank(a,b)||score(b)-score(a));
  $('#list').innerHTML=grid(list,eCard,E.length?'조건에 맞는 응모가 없어요.':'아직 응모가 없어요. 피클이 매일 아침 찾은 응모를 깃허브 muse-hub eungmo/응모목록.md에 올리면, 바로 여기에 보여요. 직접 추가해도 돼요.');
  const C=E.filter(e=>e.kind==='공모전').sort((a,b)=>dayDiff(a.due)-dayDiff(b.due));
  $('#contest').innerHTML=grid(C,eCard,'아직 공모전이 없어요. 피클이 찾으면 뮤즈에게 출품물을 부탁하고 여기에 보여요.');
- const mine=E.filter(e=>open(e)&&['사용자 제출 필요','확인 필요'].includes(e.status)).sort((a,b)=>dayDiff(a.due)-dayDiff(b.due));
+ const mineAll=E.filter(e=>open(e)&&['사용자 제출 필요','확인 필요'].includes(e.status)).sort(rank);
  const wNeed=W.filter(w=>!w.minPrice&&w.resale!=='불가(직접 사용)'&&['받음','판매 등록',undefined,''].includes(w.status));
  const ask=(M.ask||[]);
- $('#todo').innerHTML=(mine.length||wNeed.length||ask.length)?
+ const paidList=E.filter(paidOpen).sort(rank);
+ const mine=mineAll.filter(e=>!isPaid(e));
+ $('#paidBox').innerHTML=paidList.length?`<div class="paidbox"><h3>💰 확정 수익 ${paidList.length}건</h3><p class="sub">조건만 채우면 그대로 받는 건이에요. 하기 쉬운 것부터, 마감 급한 순으로 놨어요.</p>${grid(paidList,eCard,'')}</div>`:'';
+ $('#fpaid').textContent=E.filter(isPaid).length?`💰 확정 수익 ${E.filter(isPaid).length}`:'💰 확정 수익';
+ $('#todo').innerHTML=(mineAll.length||wNeed.length||ask.length)?
   (mine.length?`<h3>직접 제출할 응모 ${mine.length}개</h3>`+grid(mine,eCard,''):'')+
   (wNeed.length?`<h3 style="margin-top:20px">판매 최저가 정하기 ${wNeed.length}개</h3>`+grid(wNeed,wCard,''):'')+
   (ask.length?`<h3 style="margin-top:20px">피클·뮤즈가 남긴 말</h3><div class="cards">${ask.map(a=>`<article class="card"><div class="meta"><span class="tag o">${esc(a.from)}</span><span>${esc(a.at)}</span></div><div>${esc(a.text)}</div></article>`).join('')}</div>`:''):
@@ -236,8 +268,8 @@ function render(){
  const tax=W.reduce((s,w)=>s+(Number(String(w.tax||'').replace(/[^0-9]/g,''))||0),0);
  const mon=sold.filter(w=>(w.soldAt||'').startsWith(ym)).reduce((s,w)=>s+(+w.salePrice||0),0);
  $('#k-month').textContent=won(mon);$('#k-open').textContent=E.filter(e=>open(e)&&e.status==='응모함').length;
- $('#k-me').textContent=mine.length+wNeed.length;$('#k-win').textContent=W.filter(w=>['받음','판매 등록',undefined,''].includes(w.status)&&w.resale!=='불가(직접 사용)').length;
- $('#n-todo').textContent=(mine.length+wNeed.length+ask.length)||'';$('#n-list').textContent=E.filter(open).length||'';$('#n-contest').textContent=C.filter(open).length||'';$('#n-wins').textContent=W.length||'';
+ $('#k-me').textContent=mineAll.length+wNeed.length;$('#k-win').textContent=W.filter(w=>['받음','판매 등록',undefined,''].includes(w.status)&&w.resale!=='불가(직접 사용)').length;
+ $('#n-todo').textContent=(mineAll.length+wNeed.length+ask.length)||'';$('#n-list').textContent=E.filter(open).length||'';$('#n-contest').textContent=C.filter(open).length||'';$('#n-wins').textContent=W.length||'';
  $('#m-sold').textContent=won(sold.reduce((s,w)=>s+(+w.salePrice||0),0));$('#m-used').textContent=won(used.reduce((s,w)=>s+(+w.price||0),0));$('#m-tax').textContent=won(tax);
  const by={};sold.forEach(w=>{const k=(w.soldAt||w.date||'').slice(0,7);if(k)(by[k]??={s:0,u:0}).s+=+w.salePrice||0});used.forEach(w=>{const k=(w.date||'').slice(0,7);if(k)(by[k]??={s:0,u:0}).u+=+w.price||0});
  const ks=Object.keys(by).sort().reverse().slice(0,12),mx=Math.max(1,...ks.map(k=>by[k].s+by[k].u));
@@ -248,6 +280,7 @@ function render(){
 }
 ['#q','#fs','#fk'].forEach(s=>$(s).addEventListener('input',render));
 $('#addBtn').addEventListener('click',()=>{$('#addForm').hidden=!$('#addForm').hidden});
+$('#fpaid').addEventListener('click',ev=>{const b=ev.currentTarget;b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')==='true'?'false':'true');render()});
 
 /* github */
 const OWNER='sah3579-netizen',REPO='muse-hub';
