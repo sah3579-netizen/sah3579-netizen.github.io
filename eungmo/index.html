@@ -216,7 +216,7 @@ function effort(e){const a=(e.todo||'').trim(),m=(e.memo||''),all=a+' '+m;
  if(has(/버튼|1회|출석|한\s*번/))s-=3;
  if(has(/투표|선택|퀴즈|정답|낱말|OX/))s-=2;
  return Math.max(0,s)}
-const ease=e=>{const s=effort(e);return s<=1?['🟢 간단','지금 몇 분이면 돼요']:s<=5?['🟡 보통','한두 단계 더 있어요']:['🔴 번거로움','인증·캡처가 여러 단계']};
+const ease=e=>{const s=effort(e);return s<=1?['🟢 간단','지금 몇 분이면 돼요']:s<=5?['🟡 보통','한두 단계 더 있어요']:['🔴 번거로움','가입·인증·캡처 단계가 많아요']};
 const rank=(a,b)=>(isPaid(b)-isPaid(a))||(effort(a)-effort(b))||(dayDiff(a.due)-dayDiff(b.due));
 
 function eCard(e){const d=dayDiff(e.due),hot=d>=0&&d<=1&&!['응모함','건너뜀','당첨','낙첨','마감'].includes(e.status);
