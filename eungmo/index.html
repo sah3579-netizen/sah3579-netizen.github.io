@@ -200,7 +200,10 @@ const open=e=>['새로 찾음','응모함','사용자 제출 필요','확인 필
 
 /* 확정 수익(메모 앞 [확정 지급]) → 하기 쉬운 순 → 마감 급한 순 (사용자 지시 12/16) */
 const isPaid=e=>/\[확정 지급\]/.test(e.memo||'')&&e.status!=='건너뜀';
-const paidOpen=e=>isPaid(e)&&open(e);
+/* 상단 '오늘 할 일'의 💰 확정 수익은 미제출 건만 — 이미 응모했거나 끝난 건(응모함·건너뜀·당첨·낙첨/탈락·마감/종료)은 뺀다 (사용자 지시 12/16) */
+const DONE_ST=['응모함','건너뜀','당첨','낙첨','탈락','마감','종료'];
+const isDone=e=>DONE_ST.includes(String(e.status||'').trim());
+const paidOpen=e=>isPaid(e)&&!isDone(e)&&open(e);
 function effort(e){const a=(e.todo||'').trim(),m=(e.memo||''),all=a+' '+m;
  let s=Math.max(0,a.split(/[+·,]/).filter(x=>x.trim()).length-1)*3;
  const has=re=>re.test(a),any=re=>re.test(all);
